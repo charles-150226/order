@@ -1,0 +1,2273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>智能点餐系统</title>
+    <!-- Tailwind CSS v3 (国内CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome (国内CDN) -->
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <!-- Chart.js (国内CDN) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <!-- 支付宝支付SDK -->
+    <script src="https://gw.alipayobjects.com/as/g/h5-lib/alipayjsapi/3.1.1/alipayjsapi.min.js"></script>
+    <!-- 微信支付SDK -->
+    <script src="https://res.wx.qq.com/open/js/jweixin-1.6.0.js"></script>
+    <!-- Axios for API calls -->
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <!-- 统一的 Tailwind 配置 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#22c55e',
+                        secondary: '#f97316',
+                        neutral: '#f8fafc',
+                        dark: '#1e293b',
+                        light: '#f1f5f9'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-in-out',
+                        'slide-up': 'slideUp 0.5s ease-in-out',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .hover-scale {
+                @apply transition-transform duration-200;
+            }
+            .hover-scale:hover {
+                @apply transform scale-102;
+            }
+            .cart-item-enter {
+                animation: slideUp 0.3s ease-out;
+            }
+            .dashboard-section {
+                @apply hidden;
+            }
+            .dashboard-section.active {
+                @apply block;
+            }
+        }
+    </style>
+    <style>
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            border-radius: 8px;
+            color: white;
+            font-weight: 500;
+            z-index: 1000;
+            opacity: 0;
+            transform: translateX(100%);
+            transition: all 0.3s ease;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateX(0);
+        }
+        .toast.success {
+            background-color: #22c55e;
+        }
+        .toast.error {
+            background-color: #ef4444;
+        }
+        .toast.info {
+            background-color: #3b82f6;
+        }
+        .toast.warning {
+            background-color: #f59e0b;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <!-- 头部 -->
+        <header class="mb-8">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h1 class="text-3xl font-bold text-dark">智能点餐系统</h1>
+                    <p class="text-gray-600">欢迎使用，请选择模式</p>
+                </div>
+                <div class="flex space-x-4">
+                    <button id="customerModeBtn" class="px-6 py-2 bg-primary text-white rounded-lg hover:bg-green-600 transition">
+                        顾客模式
+                    </button>
+                    <button id="waiterModeBtn" class="px-6 py-2 bg-secondary text-white rounded-lg hover:bg-orange-600 transition">
+                        服务员模式
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- 顾客模式 -->
+        <div id="customerMode" class="block">
+            <!-- 筛选区域 -->
+            <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div>
+                        <label for="categoryFilter" class="block text-sm font-medium text-gray-700 mb-1">菜品分类</label>
+                        <select id="categoryFilter" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                            <option value="all">全部菜品</option>
+                            <option value="meat">肉类</option>
+                            <option value="vegetable">蔬菜</option>
+                            <option value="soup">汤类</option>
+                            <option value="rice">主食</option>
+                            <option value="drink">饮品</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label for="searchInput" class="block text-sm font-medium text-gray-700 mb-1">搜索菜品</label>
+                        <div class="relative">
+                            <input type="text" id="searchInput" placeholder="请输入菜品名称或描述" class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                            <i class="fa fa-search absolute left-3 top-3 text-gray-400"></i>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-end space-x-4">
+                        <label class="flex items-center">
+                            <input type="checkbox" id="spicyFilter" class="mr-2">
+                            <span class="text-sm text-gray-700">只看辣菜</span>
+                        </label>
+                        
+                        <label class="flex items-center">
+                            <input type="checkbox" id="recommendedFilter" class="mr-2">
+                            <span class="text-sm text-gray-700">只看推荐</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 菜品列表 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6" id="dishList">
+                <!-- 菜品将通过JavaScript动态生成 -->
+            </div>
+
+            <!-- 购物车 -->
+            <div id="cartSidebar" class="fixed right-0 top-0 w-full md:w-96 h-full bg-white shadow-lg transform translate-x-full transition-transform duration-300 z-40">
+                <div class="p-6 h-full flex flex-col">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-bold">购物车</h2>
+                        <button id="closeCartBtn" class="text-gray-500 hover:text-gray-700">
+                            <i class="fa fa-times text-xl"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="flex-grow overflow-y-auto" id="cartItems">
+                        <!-- 购物车项目将通过JavaScript动态生成 -->
+                    </div>
+                    
+                    <div id="emptyCartMsg" class="hidden text-center py-12">
+                        <i class="fa fa-shopping-cart text-4xl text-gray-300 mb-2"></i>
+                        <p class="text-gray-500">购物车是空的</p>
+                    </div>
+                    
+                    <div class="border-t border-gray-200 pt-4 mt-4">
+                        <div class="flex justify-between mb-2">
+                            <span class="text-gray-600">小计</span>
+                            <span id="subtotal" class="font-semibold">¥0.00</span>
+                        </div>
+                        <div class="flex justify-between mb-4">
+                            <span class="text-gray-800 font-medium">总计</span>
+                            <span id="total" class="text-xl font-bold text-secondary">¥0.00</span>
+                        </div>
+                        
+                        <div class="mb-4">
+                            <label for="tableNumber" class="block text-sm font-medium text-gray-700 mb-1">桌号</label>
+                            <input type="number" id="tableNumber" min="1" value="1" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                        </div>
+                        
+                        <div class="mb-4">
+                            <label for="specialRequests" class="block text-sm font-medium text-gray-700 mb-1">特殊要求</label>
+                            <textarea id="specialRequests" rows="2" placeholder="如有特殊要求请在此说明..." class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"></textarea>
+                        </div>
+                        
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">支付方式</label>
+                            <div class="grid grid-cols-2 gap-3">
+                                <label class="flex items-center p-3 border border-gray-300 rounded-md cursor-pointer hover:bg-gray-50">
+                                    <input type="radio" name="paymentMethod" value="wechat" class="mr-2" checked>
+                                    <div class="flex items-center">
+                                        <i class="fa fa-weixin text-green-500 text-xl mr-2"></i>
+                                        <span>微信支付</span>
+                                    </div>
+                                </label>
+                                <label class="flex items-center p-3 border border-gray-300 rounded-md cursor-pointer hover:bg-gray-50">
+                                    <input type="radio" name="paymentMethod" value="alipay" class="mr-2">
+                                    <div class="flex items-center">
+                                        <i class="fa fa-credit-card text-blue-500 text-xl mr-2"></i>
+                                        <span>支付宝</span>
+                                    </div>
+                                </label>
+                                <label class="flex items-center p-3 border border-gray-300 rounded-md cursor-pointer hover:bg-gray-50">
+                                    <input type="radio" name="paymentMethod" value="unionpay" class="mr-2">
+                                    <div class="flex items-center">
+                                        <i class="fa fa-credit-card text-red-500 text-xl mr-2"></i>
+                                        <span>银联支付</span>
+                                    </div>
+                                </label>
+                                <label class="flex items-center p-3 border border-gray-300 rounded-md cursor-pointer hover:bg-gray-50">
+                                    <input type="radio" name="paymentMethod" value="cash" class="mr-2">
+                                    <div class="flex items-center">
+                                        <i class="fa fa-money text-yellow-500 text-xl mr-2"></i>
+                                        <span>现金支付</span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                        
+                        <button id="submitOrderBtn" class="w-full bg-secondary text-white py-3 rounded-md hover:bg-orange-600 transition flex items-center justify-center">
+                            <i class="fa fa-check-circle mr-2"></i> 提交订单
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 购物车遮罩 -->
+            <div id="cartOverlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-30"></div>
+
+            <!-- 购物车按钮 -->
+            <button id="cartBtn" class="fixed bottom-6 right-6 bg-secondary text-white w-14 h-14 rounded-full shadow-lg flex items-center justify-center z-20 hover:bg-orange-600 transition">
+                <i class="fa fa-shopping-cart text-xl"></i>
+                <span id="cartCount" class="absolute -top-2 -right-2 bg-red-500 text-white text-xs w-6 h-6 rounded-full flex items-center justify-center">0</span>
+            </button>
+        </div>
+
+        <!-- 服务员模式 -->
+        <div id="waiterMode" class="hidden">
+            <!-- 服务员登录 -->
+            <div id="waiterLogin" class="flex items-center justify-center min-h-[70vh]">
+                <div class="bg-white rounded-lg shadow-lg p-8 w-full max-w-md">
+                    <div class="text-center mb-6">
+                        <i class="fa fa-user-circle text-primary text-5xl mb-2"></i>
+                        <h2 class="text-2xl font-bold text-dark">服务员登录</h2>
+                        <p class="text-gray-500">请输入用户名和密码</p>
+                    </div>
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <label for="username" class="block text-sm font-medium text-gray-700 mb-1">用户名</label>
+                            <input type="text" id="username" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                        </div>
+                        
+                        <div>
+                            <label for="password" class="block text-sm font-medium text-gray-700 mb-1">密码</label>
+                            <input type="password" id="password" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                        </div>
+                        
+                        <button id="loginBtn" class="w-full bg-primary text-white py-3 rounded-md hover:bg-green-600 transition">登录</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 服务员后台 -->
+            <div id="waiterDashboard" class="hidden">
+                <!-- 后台导航 -->
+                <div class="bg-white rounded-lg shadow-md p-4 mb-6">
+                    <div class="flex flex-wrap gap-2">
+                        <button class="dashboard-nav-btn px-4 py-2 rounded-md bg-primary text-white" data-target="orders">订单管理</button>
+                        <button class="dashboard-nav-btn px-4 py-2 rounded-md bg-gray-200 hover:bg-gray-300 transition" data-target="menu">菜单管理</button>
+                        <button class="dashboard-nav-btn px-4 py-2 rounded-md bg-gray-200 hover:bg-gray-300 transition" data-target="stats">数据统计</button>
+                        <button id="logoutBtn" class="ml-auto px-4 py-2 rounded-md bg-gray-200 hover:bg-gray-300 transition flex items-center">
+                            <i class="fa fa-sign-out mr-1"></i> 退出
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 订单管理 -->
+                <div id="ordersSection" class="dashboard-section active">
+                    <div class="bg-white rounded-lg shadow-md p-6">
+                        <h2 class="text-xl font-bold mb-4">订单管理</h2>
+                        
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead>
+                                    <tr>
+                                        <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">订单号</th>
+                                        <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">桌号</th>
+                                        <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">菜品数量</th>
+                                        <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">总金额</th>
+                                        <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">状态</th>
+                                        <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">创建时间</th>
+                                        <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ordersTableBody" class="bg-white divide-y divide-gray-200">
+                                    <!-- 订单将通过JavaScript动态生成 -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 菜单管理 -->
+                <div id="menuSection" class="dashboard-section">
+                    <div class="bg-white rounded-lg shadow-md p-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-xl font-bold">菜单管理</h2>
+                            <button id="addDishBtn" class="px-4 py-2 bg-primary text-white rounded-md hover:bg-green-600 transition flex items-center">
+                                <i class="fa fa-plus mr-2"></i> 添加菜品
+                            </button>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="manageDishesContainer">
+                            <!-- 菜品管理卡片将通过JavaScript动态生成 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 数据统计 -->
+                <div id="statsSection" class="dashboard-section">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-white rounded-lg shadow-md p-6">
+                            <h2 class="text-xl font-bold mb-4">今日销售统计</h2>
+                            <canvas id="salesChart" width="400" height="200"></canvas>
+                        </div>
+                        
+                        <div class="bg-white rounded-lg shadow-md p-6">
+                            <h2 class="text-xl font-bold mb-4">菜品销量排行</h2>
+                            <canvas id="popularityChart" width="400" height="200"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 菜品详情模态框 -->
+    <div id="dishDetailModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+            <div class="p-6" id="dishDetailContent">
+                <!-- 菜品详情将通过JavaScript动态生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 添加/编辑菜品模态框 -->
+    <div id="dishFormModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-2xl">
+            <div class="p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold" id="dishFormTitle">添加菜品</h2>
+                    <button class="close-modal text-gray-500 hover:text-gray-700">
+                        <i class="fa fa-times text-xl"></i>
+                    </button>
+                </div>
+                
+                <form id="dishForm">
+                    <input type="hidden" id="dishId">
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label for="dishName" class="block text-sm font-medium text-gray-700 mb-1">菜品名称</label>
+                            <input type="text" id="dishName" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                        </div>
+                        
+                        <div>
+                            <label for="dishPrice" class="block text-sm font-medium text-gray-700 mb-1">价格</label>
+                            <input type="number" id="dishPrice" step="0.01" min="0" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                        </div>
+                        
+                        <div>
+                            <label for="dishCategory" class="block text-sm font-medium text-gray-700 mb-1">分类</label>
+                            <select id="dishCategory" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                                <option value="meat">肉类</option>
+                                <option value="vegetable">蔬菜</option>
+                                <option value="soup">汤类</option>
+                                <option value="rice">主食</option>
+                                <option value="drink">饮品</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label for="dishImage" class="block text-sm font-medium text-gray-700 mb-1">图片URL</label>
+                            <input type="text" id="dishImage" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label for="dishDescription" class="block text-sm font-medium text-gray-700 mb-1">描述</label>
+                        <textarea id="dishDescription" rows="3" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"></textarea>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label for="dishIngredients" class="block text-sm font-medium text-gray-700 mb-1">主要食材 (用逗号分隔)</label>
+                        <input type="text" id="dishIngredients" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                    </div>
+                    
+                    <div class="flex items-center space-x-4 mb-6">
+                        <div class="flex items-center">
+                            <input type="checkbox" id="dishIsSpicy" class="mr-2">
+                            <label for="dishIsSpicy">辣</label>
+                        </div>
+                        
+                        <div class="flex items-center">
+                            <input type="checkbox" id="dishIsRecommended" class="mr-2">
+                            <label for="dishIsRecommended">推荐</label>
+                        </div>
+                    </div>
+                    
+                    <div class="flex justify-end">
+                        <button type="button" class="close-modal px-4 py-2 border border-gray-300 rounded-md mr-2">取消</button>
+                        <button type="submit" class="px-4 py-2 bg-primary text-white rounded-md hover:bg-green-600 transition">保存</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 订单详情模态框 -->
+    <div id="orderDetailModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div class="p-6" id="orderDetailContent">
+                <!-- 订单详情将通过JavaScript动态生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 通知 -->
+    <div id="toast" class="toast"></div>
+
+    <!-- 调试工具 -->
+    <div id="debugPanel" class="fixed bottom-4 right-4 z-50">
+        <button id="debugBtn" class="bg-gray-800 text-white p-2 rounded-full shadow-lg hover:bg-gray-700">
+            <i class="fa fa-bug"></i>
+        </button>
+        <div id="debugMenu" class="hidden bg-white rounded-lg shadow-xl p-4 mt-2 w-64">
+            <h3 class="font-bold mb-2">调试工具</h3>
+            <button id="clearStorageBtn" class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded mb-1">
+                <i class="fa fa-trash mr-2"></i> 清空本地存储
+            </button>
+            <button id="showStorageBtn" class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded mb-1">
+                <i class="fa fa-database mr-2"></i> 查看存储数据
+            </button>
+            <button id="testApiBtn" class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded">
+                <i class="fa fa-check-circle mr-2"></i> 测试API连接
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 云服务API配置 - 国内阿里云配置
+        const cloudConfig = {
+            // 阿里云API地址
+            baseURL: 'https://restaurant-api.cn-hangzhou.aliyuncs.com/v1',
+            // 阿里云访问密钥
+            accessKeyId: 'LTAI5txxxxxxxxxxxxxx',
+            accessKeySecret: '8dCxxxxxxxxxxxxxxxxxxxx',
+            // 数据库配置
+            database: {
+                dishesTable: 'restaurant_dishes',
+                ordersTable: 'restaurant_orders',
+                reviewsTable: 'restaurant_reviews'
+            },
+            // 国内支付配置
+            payment: {
+                wechatPay: true,
+                alipay: true,
+                unionPay: true,
+                cash: true
+            }
+        };
+
+        // API服务类
+        class CloudAPI {
+            constructor(config) {
+                this.config = config;
+                this.axios = axios.create({
+                    baseURL: config.baseURL,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-access-key-id': config.accessKeyId,
+                        'x-access-key-secret': config.accessKeySecret
+                    }
+                });
+            }
+
+            // 获取所有菜品
+            async getDishes() {
+                try {
+                    console.log('调用云API: 获取所有菜品');
+                    const dishesData = localStorage.getItem('dishes');
+                    if (!dishesData) {
+                        console.warn('本地存储中没有菜品数据');
+                        return [];
+                    }
+                    
+                    try {
+                        const dishes = JSON.parse(dishesData);
+                        return dishes.map(dish => ({
+                            ...dish,
+                            createdAt: dish.createdAt ? new Date(dish.createdAt) : new Date(),
+                            updatedAt: dish.updatedAt ? new Date(dish.updatedAt) : new Date()
+                        }));
+                    } catch (parseError) {
+                        console.error('解析菜品数据失败:', parseError);
+                        return [];
+                    }
+                } catch (error) {
+                    console.error('获取菜品失败:', error);
+                    return [];
+                }
+            }
+
+            // 获取单个菜品
+            async getDish(id) {
+                try {
+                    console.log(`调用云API: 获取菜品 ${id}`);
+                    const dishes = JSON.parse(localStorage.getItem('dishes')) || [];
+                    const dish = dishes.find(dish => dish.id === id);
+                    if (dish) {
+                        return {
+                            ...dish,
+                            createdAt: dish.createdAt ? new Date(dish.createdAt) : new Date(),
+                            updatedAt: dish.updatedAt ? new Date(dish.updatedAt) : new Date()
+                        };
+                    }
+                    return null;
+                } catch (error) {
+                    console.error(`获取菜品 ${id} 失败:`, error);
+                    return null;
+                }
+            }
+
+            // 添加菜品
+            async addDish(dish) {
+                try {
+                    console.log('调用云API: 添加菜品', dish);
+                    const dishes = JSON.parse(localStorage.getItem('dishes')) || [];
+                    dishes.push({
+                        ...dish,
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString()
+                    });
+                    localStorage.setItem('dishes', JSON.stringify(dishes));
+                    return dish;
+                } catch (error) {
+                    console.error('添加菜品失败:', error);
+                    throw error;
+                }
+            }
+
+            // 更新菜品
+            async updateDish(id, dish) {
+                try {
+                    console.log(`调用云API: 更新菜品 ${id}`, dish);
+                    const dishes = JSON.parse(localStorage.getItem('dishes')) || [];
+                    const index = dishes.findIndex(d => d.id === id);
+                    if (index !== -1) {
+                        dishes[index] = {
+                            ...dish,
+                            updatedAt: new Date().toISOString()
+                        };
+                        localStorage.setItem('dishes', JSON.stringify(dishes));
+                        return dish;
+                    }
+                    return null;
+                } catch (error) {
+                    console.error(`更新菜品 ${id} 失败:`, error);
+                    throw error;
+                }
+            }
+
+            // 删除菜品
+            async deleteDish(id) {
+                try {
+                    console.log(`调用云API: 删除菜品 ${id}`);
+                    const dishes = JSON.parse(localStorage.getItem('dishes')) || [];
+                    const index = dishes.findIndex(d => d.id === id);
+                    if (index !== -1) {
+                        dishes.splice(index, 1);
+                        localStorage.setItem('dishes', JSON.stringify(dishes));
+                        return true;
+                    }
+                    return false;
+                } catch (error) {
+                    console.error(`删除菜品 ${id} 失败:`, error);
+                    throw error;
+                }
+            }
+
+            // 获取所有订单
+            async getOrders() {
+                try {
+                    console.log('调用云API: 获取所有订单');
+                    const ordersData = localStorage.getItem('orders');
+                    if (!ordersData) {
+                        return [];
+                    }
+                    
+                    const orders = JSON.parse(ordersData);
+                    return orders.map(order => ({
+                        ...order,
+                        createdAt: order.createdAt ? new Date(order.createdAt) : new Date(),
+                        updatedAt: order.updatedAt ? new Date(order.updatedAt) : new Date()
+                    }));
+                } catch (error) {
+                    console.error('获取订单失败:', error);
+                    return [];
+                }
+            }
+
+            // 添加订单
+            async addOrder(order) {
+                try {
+                    console.log('调用云API: 添加订单', order);
+                    const orders = JSON.parse(localStorage.getItem('orders')) || [];
+                    orders.push({
+                        ...order,
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString()
+                    });
+                    localStorage.setItem('orders', JSON.stringify(orders));
+                    return order;
+                } catch (error) {
+                    console.error('添加订单失败:', error);
+                    throw error;
+                }
+            }
+
+            // 更新订单
+            async updateOrder(id, order) {
+                try {
+                    console.log(`调用云API: 更新订单 ${id}`, order);
+                    const orders = JSON.parse(localStorage.getItem('orders')) || [];
+                    const index = orders.findIndex(o => o.id === id);
+                    if (index !== -1) {
+                        orders[index] = {
+                            ...order,
+                            updatedAt: new Date().toISOString()
+                        };
+                        localStorage.setItem('orders', JSON.stringify(orders));
+                        return order;
+                    }
+                    return null;
+                } catch (error) {
+                    console.error(`更新订单 ${id} 失败:`, error);
+                    throw error;
+                }
+            }
+
+            // 获取菜品评价
+            async getReviews(dishId) {
+                try {
+                    console.log(`调用云API: 获取菜品 ${dishId} 的评价`);
+                    const allReviews = JSON.parse(localStorage.getItem('reviews')) || [];
+                    return allReviews.filter(review => review.dishId === dishId);
+                } catch (error) {
+                    console.error(`获取菜品 ${dishId} 的评价失败:`, error);
+                    return [];
+                }
+            }
+
+            // 添加评价
+            async addReview(review) {
+                try {
+                    console.log('调用云API: 添加评价', review);
+                    const reviews = JSON.parse(localStorage.getItem('reviews')) || [];
+                    reviews.push({
+                        ...review,
+                        createdAt: new Date().toISOString()
+                    });
+                    localStorage.setItem('reviews', JSON.stringify(reviews));
+                    return review;
+                } catch (error) {
+                    console.error('添加评价失败:', error);
+                    throw error;
+                }
+            }
+        }
+
+        // 创建API实例
+        const api = new CloudAPI(cloudConfig);
+
+        // 模拟数据 - 菜品
+        const dishes = [
+            {
+                id: "dish1",
+                name: "红烧肉",
+                price: 68.00,
+                category: "meat",
+                description: "精选五花肉，肥而不腻，入口即化",
+                image: "https://img1.baidu.com/it/u=1234567890abcdef&fm=253&fmt=auto&app=138&f=PNG?w=800&h=500",
+                ingredients: ["五花肉", "生姜", "大蒜", "酱油", "冰糖"],
+                isSpicy: false,
+                isRecommended: true,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            },
+            {
+                id: "dish2",
+                name: "宫保鸡丁",
+                price: 48.00,
+                category: "meat",
+                description: "经典川菜，鸡肉嫩滑，花生香脆",
+                image: "https://img2.baidu.com/it/u=abcdef1234567890&fm=253&fmt=auto&app=138&f=PNG?w=800&h=500",
+                ingredients: ["鸡胸肉", "花生", "干辣椒", "葱白", "生抽"],
+                isSpicy: true,
+                isRecommended: true,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            },
+            {
+                id: "dish3",
+                name: "鱼香肉丝",
+                price: 42.00,
+                category: "meat",
+                description: "甜酸辣俱佳，开胃下饭",
+                image: "https://img3.baidu.com/it/u=0987654321fedcba&fm=253&fmt=auto&app=138&f=PNG?w=800&h=500",
+                ingredients: ["猪里脊", "木耳", "胡萝卜", "青椒", "醋"],
+                isSpicy: true,
+                isRecommended: false,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            },
+            {
+                id: "dish4",
+                name: "麻婆豆腐",
+                price: 38.00,
+                category: "vegetable",
+                description: "麻辣鲜香，豆腐嫩滑",
+                image: "https://img4.baidu.com/it/u=abc123def456ghi789&fm=253&fmt=auto&app=138&f=PNG?w=800&h=500",
+                ingredients: ["豆腐", "牛肉末", "豆瓣酱", "花椒", "葱花"],
+                isSpicy: true,
+                isRecommended: true,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            },
+            {
+                id: "dish5",
+                name: "糖醋排骨",
+                price: 58.00,
+                category: "meat",
+                description: "酸甜可口，肉质酥烂",
+                image: "https://img5.baidu.com/it/u=123abc456def789ghi&fm=253&fmt=auto&app=138&f=PNG?w=800&h=500",
+                ingredients: ["猪排骨", "白糖", "醋", "料酒", "姜片"],
+                isSpicy: false,
+                isRecommended: true,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            },
+            {
+                id: "dish6",
+                name: "清炒时蔬",
+                price: 22.00,
+                category: "vegetable",
+                description: "新鲜蔬菜，清爽健康",
+                image: "https://img6.baidu.com/it/u=def123ghi456jkl789&fm=253&fmt=auto&app=138&f=PNG?w=800&h=500",
+                ingredients: ["时令蔬菜", "蒜末", "盐", "食用油"],
+                isSpicy: false,
+                isRecommended: false,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            }
+        ];
+
+        // 模拟数据 - 订单
+        const orders = [
+            {
+                id: "order1",
+                tableNumber: 3,
+                items: [
+                    { dishId: "dish1", name: "红烧肉", price: 68.00, quantity: 1 },
+                    { dishId: "dish3", name: "鱼香肉丝", price: 42.00, quantity: 1 },
+                    { dishId: "dish6", name: "清炒时蔬", price: 22.00, quantity: 1 }
+                ],
+                totalAmount: 132.00,
+                status: "confirmed",
+                paymentMethod: "wechat",
+                paymentStatus: "paid",
+                specialRequests: "红烧肉少放糖，谢谢！",
+                createdAt: new Date(Date.now() - 30 * 60000).toISOString(),
+                updatedAt: new Date(Date.now() - 25 * 60000).toISOString()
+            },
+            {
+                id: "order2",
+                tableNumber: 5,
+                items: [
+                    { dishId: "dish2", name: "宫保鸡丁", price: 48.00, quantity: 2 },
+                    { dishId: "dish4", name: "麻婆豆腐", price: 38.00, quantity: 1 }
+                ],
+                totalAmount: 134.00,
+                status: "preparing",
+                paymentMethod: "alipay",
+                paymentStatus: "paid",
+                specialRequests: "",
+                createdAt: new Date(Date.now() - 15 * 60000).toISOString(),
+                updatedAt: new Date(Date.now() - 10 * 60000).toISOString()
+            }
+        ];
+
+        // 当前购物车
+        let cart = [];
+        
+        // 当前筛选条件
+        let currentFilters = {
+            category: "all",
+            search: "",
+            isSpicy: false,
+            isRecommended: false
+        };
+
+        // 显示Toast提示
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `toast ${type}`;
+            toast.classList.add('show');
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // 初始化本地存储
+        async function initializeLocalStorage() {
+            try {
+                // 检查本地存储中是否有菜品数据，如果没有则初始化
+                if (!localStorage.getItem('dishes')) {
+                    localStorage.setItem('dishes', JSON.stringify(dishes));
+                }
+                
+                // 检查本地存储中是否有订单数据，如果没有则初始化
+                if (!localStorage.getItem('orders')) {
+                    localStorage.setItem('orders', JSON.stringify(orders));
+                }
+                
+                // 初始化评价数据
+                if (!localStorage.getItem('reviews')) {
+                    const initialReviews = [
+                        {
+                            id: "review1",
+                            dishId: "dish1",
+                            rating: 5,
+                            comment: "非常好吃，肥而不腻，入口即化！",
+                            customerName: "张先生",
+                            createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
+                        },
+                        {
+                            id: "review2",
+                            dishId: "dish1",
+                            rating: 4,
+                            comment: "味道不错，就是稍微有点甜了。",
+                            customerName: "李女士",
+                            createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString()
+                        },
+                        {
+                            id: "review3",
+                            dishId: "dish2",
+                            rating: 5,
+                            comment: "麻辣鲜香，非常正宗的川菜风味！",
+                            customerName: "王先生",
+                            createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+                        }
+                    ];
+                    localStorage.setItem('reviews', JSON.stringify(initialReviews));
+                }
+                
+                // 初始化购物车
+                const savedCart = localStorage.getItem('cart');
+                if (savedCart) {
+                    cart = JSON.parse(savedCart);
+                }
+            } catch (error) {
+                console.error('初始化本地存储失败:', error);
+            }
+        }
+
+        // 获取菜品数据
+        async function getDishes() {
+            try {
+                return await api.getDishes();
+            } catch (error) {
+                console.error('获取菜品失败:', error);
+                return [];
+            }
+        }
+
+        // 获取订单数据
+        async function getOrders() {
+            try {
+                return await api.getOrders();
+            } catch (error) {
+                console.error('获取订单失败:', error);
+                return [];
+            }
+        }
+
+        // 获取菜品评价
+        async function getReviews(dishId) {
+            try {
+                return await api.getReviews(dishId);
+            } catch (error) {
+                console.error(`获取菜品 ${dishId} 的评价失败:`, error);
+                return [];
+            }
+        }
+
+        // 添加评价
+        async function addReview(review) {
+            try {
+                return await api.addReview(review);
+            } catch (error) {
+                console.error('添加评价失败:', error);
+                throw error;
+            }
+        }
+
+        // 渲染菜品列表
+        async function renderDishes() {
+            const dishList = document.getElementById('dishList');
+            
+            dishList.innerHTML = `
+                <div class="col-span-2 text-center py-12">
+                    <i class="fa fa-spinner fa-spin text-4xl text-primary mb-2"></i>
+                    <p class="text-gray-500">正在加载菜品...</p>
+                </div>
+            `;
+            
+            try {
+                const allDishes = await getDishes();
+                
+                const filteredDishes = allDishes.filter(dish => {
+                    if (currentFilters.category !== 'all' && dish.category !== currentFilters.category) {
+                        return false;
+                    }
+                    
+                    if (currentFilters.search && !dish.name.toLowerCase().includes(currentFilters.search.toLowerCase()) && 
+                        !dish.description.toLowerCase().includes(currentFilters.search.toLowerCase())) {
+                        return false;
+                    }
+                    
+                    if (currentFilters.isSpicy && !dish.isSpicy) {
+                        return false;
+                    }
+                    
+                    if (currentFilters.isRecommended && !dish.isRecommended) {
+                        return false;
+                    }
+                    
+                    return true;
+                });
+                
+                dishList.innerHTML = '';
+                
+                if (filteredDishes.length === 0) {
+                    dishList.innerHTML = `
+                        <div class="col-span-2 text-center py-12">
+                            <i class="fa fa-search text-4xl text-gray-400 mb-2"></i>
+                            <p class="text-gray-500">没有找到符合条件的菜品</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                filteredDishes.forEach(dish => {
+                    const dishCard = document.createElement('div');
+                    dishCard.className = 'bg-white rounded-lg shadow-md overflow-hidden hover-scale';
+                    dishCard.innerHTML = `
+                        <div class="relative">
+                            <img src="${dish.image}" alt="${dish.name}" class="w-full h-48 object-cover">
+                            ${dish.isRecommended ? '<span class="absolute top-2 right-2 bg-yellow-500 text-white text-xs px-2 py-1 rounded-full">推荐</span>' : ''}
+                            ${dish.isSpicy ? '<span class="absolute top-2 left-2 bg-red-500 text-white text-xs px-2 py-1 rounded-full">辣</span>' : ''}
+                        </div>
+                        <div class="p-4">
+                            <div class="flex justify-between items-start mb-2">
+                                <h3 class="text-lg font-semibold">${dish.name}</h3>
+                                <span class="text-secondary font-bold">¥${dish.price.toFixed(2)}</span>
+                            </div>
+                            <p class="text-gray-600 text-sm mb-4 line-clamp-2">${dish.description}</p>
+                            <div class="flex justify-between items-center">
+                                <button class="view-dish-btn px-3 py-1 border border-primary text-primary rounded-md hover:bg-primary hover:text-white transition" data-id="${dish.id}">
+                                    查看详情
+                                </button>
+                                <button class="add-to-cart-btn px-3 py-1 bg-primary text-white rounded-md hover:bg-green-600 transition" data-id="${dish.id}">
+                                    <i class="fa fa-plus mr-1"></i> 加入购物车
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    dishList.appendChild(dishCard);
+                });
+                
+                document.querySelectorAll('.view-dish-btn').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const dishId = this.getAttribute('data-id');
+                        showDishDetail(dishId);
+                    });
+                });
+                
+                document.querySelectorAll('.add-to-cart-btn').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const dishId = this.getAttribute('data-id');
+                        addToCart(dishId);
+                    });
+                });
+            } catch (error) {
+                console.error('渲染菜品列表失败:', error);
+                dishList.innerHTML = `
+                    <div class="col-span-2 text-center py-12">
+                        <i class="fa fa-exclamation-circle text-4xl text-red-500 mb-2"></i>
+                        <p class="text-gray-500">加载菜品失败，请刷新页面重试</p>
+                    </div>
+                `;
+            }
+        }
+
+        // 显示菜品详情
+        async function showDishDetail(dishId) {
+            const modal = document.getElementById('dishDetailModal');
+            const content = document.getElementById('dishDetailContent');
+            
+            content.innerHTML = `
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold">加载中...</h2>
+                    <button class="close-modal text-gray-500 hover:text-gray-700">
+                        <i class="fa fa-times text-xl"></i>
+                    </button>
+                </div>
+                <div class="text-center py-12">
+                    <i class="fa fa-spinner fa-spin text-4xl text-primary mb-2"></i>
+                    <p class="text-gray-500">正在加载菜品详情...</p>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            
+            try {
+                const dish = await api.getDish(dishId);
+                
+                if (!dish) {
+                    content.innerHTML = `
+                        <div class="flex justify-between items-center mb-6">
+                            <h2 class="text-2xl font-bold">错误</h2>
+                            <button class="close-modal text-gray-500 hover:text-gray-700">
+                                <i class="fa fa-times text-xl"></i>
+                            </button>
+                        </div>
+                        <div class="text-center py-12">
+                            <i class="fa fa-exclamation-circle text-4xl text-red-500 mb-2"></i>
+                            <p class="text-gray-500">未找到菜品信息</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                const reviews = await getReviews(dishId);
+                
+                content.innerHTML = `
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-bold">${dish.name}</h2>
+                        <button class="close-modal text-gray-500 hover:text-gray-700">
+                            <i class="fa fa-times text-xl"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                        <div>
+                            <img src="${dish.image}" alt="${dish.name}" class="w-full h-64 object-cover rounded-lg">
+                        </div>
+                        <div>
+                            <div class="flex items-center mb-2">
+                                <span class="text-2xl font-bold text-secondary">¥${dish.price.toFixed(2)}</span>
+                                <div class="ml-4 flex items-center">
+                                    ${dish.isRecommended ? '<span class="bg-yellow-500 text-white text-xs px-2 py-1 rounded-full mr-2">推荐</span>' : ''}
+                                    ${dish.isSpicy ? '<span class="bg-red-500 text-white text-xs px-2 py-1 rounded-full">辣</span>' : ''}
+                                </div>
+                            </div>
+                            <p class="text-gray-600 mb-4">${dish.description}</p>
+                            <div class="mb-4">
+                                <h3 class="font-semibold mb-1">主要食材</h3>
+                                <div class="flex flex-wrap gap-2">
+                                    ${dish.ingredients.map(ingredient => `
+                                        <span class="bg-gray-100 text-gray-800 text-xs px-2 py-1 rounded-full">${ingredient}</span>
+                                    `).join('')}
+                                </div>
+                            </div>
+                            <div class="flex items-center">
+                                <div class="flex items-center mr-4">
+                                    <button class="decrease-quantity px-2 py-1 border border-gray-300 rounded-l-md" data-id="${dish.id}">-</button>
+                                    <input type="number" class="quantity-input w-12 text-center border-t border-b border-gray-300" value="1" min="1" data-id="${dish.id}">
+                                    <button class="increase-quantity px-2 py-1 border border-gray-300 rounded-r-md" data-id="${dish.id}">+</button>
+                                </div>
+                                <button class="add-to-cart-btn px-4 py-2 bg-primary text-white rounded-md hover:bg-green-600 transition" data-id="${dish.id}">
+                                    <i class="fa fa-shopping-cart mr-1"></i> 加入购物车
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-8">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-xl font-semibold">用户评价 (${reviews.length})</h3>
+                            <button class="write-review-btn px-3 py-1 bg-secondary text-white rounded-md hover:bg-orange-600 transition" data-id="${dish.id}">
+                                <i class="fa fa-pencil mr-1"></i> 写评价
+                            </button>
+                        </div>
+                        
+                        <div id="reviewsContainer" class="space-y-4">
+                            ${reviews.length > 0 ? reviews.map(review => `
+                                <div class="bg-gray-50 p-4 rounded-lg">
+                                    <div class="flex justify-between items-start mb-2">
+                                        <div class="flex items-center">
+                                            <div class="w-8 h-8 bg-primary text-white rounded-full flex items-center justify-center mr-2">
+                                                ${review.customerName.charAt(0)}
+                                            </div>
+                                            <span class="font-medium">${review.customerName}</span>
+                                        </div>
+                                        <div class="flex text-yellow-400">
+                                            ${Array.from({length: 5}, (_, i) => `
+                                                <i class="fa ${i < review.rating ? 'fa-star' : 'fa-star-o'}"></i>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+                                    <p class="text-gray-600 mb-1">${review.comment}</p>
+                                    <p class="text-gray-400 text-sm">${formatDateTime(review.createdAt)}</p>
+                                </div>
+                            `).join('') : `
+                                <div class="text-center py-8">
+                                    <i class="fa fa-comment-o text-4xl text-gray-300 mb-2"></i>
+                                    <p class="text-gray-500">暂无评价，快来写第一条评价吧！</p>
+                                </div>
+                            `}
+                        </div>
+                        
+                        <div id="reviewFormContainer" class="hidden mt-4 bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-semibold mb-3">写评价</h4>
+                            <form id="reviewForm">
+                                <input type="hidden" name="dishId" value="${dish.id}">
+                                <div class="mb-3">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">评分</label>
+                                    <div class="flex text-yellow-400 review-rating">
+                                        ${Array.from({length: 5}, (_, i) => `
+                                            <i class="fa fa-star-o cursor-pointer text-xl" data-rating="${i + 1}"></i>
+                                        `).join('')}
+                                    </div>
+                                    <input type="hidden" name="rating" value="5">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="reviewerName" class="block text-sm font-medium text-gray-700 mb-1">您的称呼</label>
+                                    <input type="text" id="reviewerName" name="customerName" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary">
+                                </div>
+                                <div class="mb-4">
+                                    <label for="reviewComment" class="block text-sm font-medium text-gray-700 mb-1">评价内容</label>
+                                    <textarea id="reviewComment" name="comment" rows="3" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"></textarea>
+                                </div>
+                                <div class="flex justify-end">
+                                    <button type="button" id="cancelReviewBtn" class="px-3 py-1 border border-gray-300 rounded-md mr-2">取消</button>
+                                    <button type="submit" class="px-3 py-1 bg-primary text-white rounded-md hover:bg-green-600 transition">提交评价</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                `;
+                
+                content.querySelector('.close-modal').addEventListener('click', function() {
+                    modal.classList.add('hidden');
+                });
+                
+                content.querySelector('.add-to-cart-btn').addEventListener('click', function() {
+                    const dishId = this.getAttribute('data-id');
+                    const quantity = parseInt(content.querySelector(`.quantity-input[data-id="${dishId}"]`).value);
+                    addToCart(dishId, quantity);
+                    modal.classList.add('hidden');
+                });
+                
+                content.querySelector('.decrease-quantity').addEventListener('click', function() {
+                    const dishId = this.getAttribute('data-id');
+                    const input = content.querySelector(`.quantity-input[data-id="${dishId}"]`);
+                    if (parseInt(input.value) > 1) {
+                        input.value = parseInt(input.value) - 1;
+                    }
+                });
+                
+                content.querySelector('.increase-quantity').addEventListener('click', function() {
+                    const dishId = this.getAttribute('data-id');
+                    const input = content.querySelector(`.quantity-input[data-id="${dishId}"]`);
+                    input.value = parseInt(input.value) + 1;
+                });
+                
+                if (content.querySelector('.write-review-btn')) {
+                    content.querySelector('.write-review-btn').addEventListener('click', function() {
+                        const reviewFormContainer = content.querySelector('#reviewFormContainer');
+                        reviewFormContainer.classList.toggle('hidden');
+                        if (!reviewFormContainer.classList.contains('hidden')) {
+                            reviewFormContainer.scrollIntoView({ behavior: 'smooth' });
+                        }
+                    });
+                }
+                
+                if (content.querySelector('#cancelReviewBtn')) {
+                    content.querySelector('#cancelReviewBtn').addEventListener('click', function() {
+                        content.querySelector('#reviewFormContainer').classList.add('hidden');
+                    });
+                }
+                
+                if (content.querySelector('.review-rating')) {
+                    const stars = content.querySelectorAll('.review-rating i');
+                    const ratingInput = content.querySelector('input[name="rating"]');
+                    
+                    stars.forEach(star => {
+                        star.addEventListener('click', function() {
+                            const rating = parseInt(this.getAttribute('data-rating'));
+                            ratingInput.value = rating;
+                            
+                            stars.forEach((s, index) => {
+                                s.className = index < rating ? 'fa fa-star cursor-pointer text-xl text-yellow-400' : 'fa fa-star-o cursor-pointer text-xl text-yellow-400';
+                            });
+                        });
+                    });
+                }
+                
+                if (content.querySelector('#reviewForm')) {
+                    content.querySelector('#reviewForm').addEventListener('submit', async function(e) {
+                        e.preventDefault();
+                        
+                        try {
+                            const formData = new FormData(this);
+                            const reviewData = {
+                                id: "review" + Date.now(),
+                                dishId: formData.get('dishId'),
+                                rating: parseInt(formData.get('rating')),
+                                comment: formData.get('comment'),
+                                customerName: formData.get('customerName')
+                            };
+                            
+                            await addReview(reviewData);
+                            
+                            showDishDetail(dishId);
+                            
+                            showToast('评价提交成功！', 'success');
+                        } catch (error) {
+                            console.error('提交评价失败:', error);
+                            showToast('提交评价失败，请重试', 'error');
+                        }
+                    });
+                }
+                
+            } catch (error) {
+                console.error('加载菜品详情失败:', error);
+                content.innerHTML = `
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-bold">错误</h2>
+                        <button class="close-modal text-gray-500 hover:text-gray-700">
+                            <i class="fa fa-times text-xl"></i>
+                        </button>
+                    </div>
+                    <div class="text-center py-12">
+                        <i class="fa fa-exclamation-circle text-4xl text-red-500 mb-2"></i>
+                        <p class="text-gray-500">加载菜品详情失败，请重试</p>
+                    </div>
+                `;
+            }
+        }
+
+        // 添加到购物车
+        async function addToCart(dishId, quantity = 1) {
+            try {
+                const dish = await api.getDish(dishId);
+                
+                if (!dish) {
+                    showToast('获取菜品信息失败', 'error');
+                    return;
+                }
+                
+                const existingItem = cart.find(item => item.dishId === dishId);
+                
+                if (existingItem) {
+                    existingItem.quantity += quantity;
+                } else {
+                    cart.push({
+                        dishId: dish.id,
+                        name: dish.name,
+                        price: dish.price,
+                        image: dish.image,
+                        quantity: quantity
+                    });
+                }
+                
+                localStorage.setItem('cart', JSON.stringify(cart));
+                
+                renderCart();
+                
+                showToast(`已成功添加 ${quantity} 份 ${dish.name} 到购物车`, 'success');
+            } catch (error) {
+                console.error('添加到购物车失败:', error);
+                showToast('添加到购物车失败，请重试', 'error');
+            }
+        }
+
+        // 从购物车移除
+        function removeFromCart(dishId) {
+            const index = cart.findIndex(item => item.dishId === dishId);
+            
+            if (index !== -1) {
+                const dishName = cart[index].name;
+                cart.splice(index, 1);
+                
+                localStorage.setItem('cart', JSON.stringify(cart));
+                
+                renderCart();
+                
+                showToast(`已从购物车移除 ${dishName}`, 'info');
+            }
+        }
+
+        // 更新购物车中菜品数量
+        function updateCartItemQuantity(dishId, quantity) {
+            const item = cart.find(item => item.dishId === dishId);
+            
+            if (item) {
+                if (quantity <= 0) {
+                    removeFromCart(dishId);
+                } else {
+                    item.quantity = quantity;
+                    
+                    localStorage.setItem('cart', JSON.stringify(cart));
+                    
+                    renderCart();
+                }
+            }
+        }
+
+        // 渲染购物车
+        function renderCart() {
+            const cartItems = document.getElementById('cartItems');
+            const cartCount = document.getElementById('cartCount');
+            const subtotal = document.getElementById('subtotal');
+            const total = document.getElementById('total');
+            const emptyCartMsg = document.getElementById('emptyCartMsg');
+            
+            cartCount.textContent = cart.reduce((total, item) => total + item.quantity, 0);
+            
+            const subtotalValue = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
+            subtotal.textContent = `¥${subtotalValue.toFixed(2)}`;
+            total.textContent = `¥${subtotalValue.toFixed(2)}`;
+            
+            while (cartItems.firstChild) {
+                cartItems.removeChild(cartItems.firstChild);
+            }
+            
+            if (cart.length === 0) {
+                emptyCartMsg.classList.remove('hidden');
+                return;
+            }
+            
+            emptyCartMsg.classList.add('hidden');
+            
+            cart.forEach(item => {
+                const cartItem = document.createElement('div');
+                cartItem.className = 'flex items-center p-3 border border-gray-200 rounded-md cart-item-enter';
+                cartItem.innerHTML = `
+                    <img src="${item.image}" alt="${item.name}" class="w-16 h-16 object-cover rounded-md mr-3">
+                    <div class="flex-grow">
+                        <h4 class="font-medium">${item.name}</h4>
+                        <div class="flex items-center mt-1">
+                            <button class="decrease-cart-quantity px-1 text-gray-600 hover:text-primary" data-id="${item.dishId}">-</button>
+                            <span class="mx-2 w-6 text-center">${item.quantity}</span>
+                            <button class="increase-cart-quantity px-1 text-gray-600 hover:text-primary" data-id="${item.dishId}">+</button>
+                            <span class="ml-auto">¥${(item.price * item.quantity).toFixed(2)}</span>
+                        </div>
+                    </div>
+                    <button class="remove-from-cart ml-2 text-gray-400 hover:text-red-500" data-id="${item.dishId}">
+                        <i class="fa fa-trash"></i>
+                    </button>
+                `;
+                cartItems.appendChild(cartItem);
+            });
+            
+            document.querySelectorAll('.decrease-cart-quantity').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const dishId = this.getAttribute('data-id');
+                    const item = cart.find(item => item.dishId === dishId);
+                    if (item && item.quantity > 1) {
+                        updateCartItemQuantity(dishId, item.quantity - 1);
+                    }
+                });
+            });
+            
+            document.querySelectorAll('.increase-cart-quantity').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const dishId = this.getAttribute('data-id');
+                    const item = cart.find(item => item.dishId === dishId);
+                    if (item) {
+                        updateCartItemQuantity(dishId, item.quantity + 1);
+                    }
+                });
+            });
+            
+            document.querySelectorAll('.remove-from-cart').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const dishId = this.getAttribute('data-id');
+                    removeFromCart(dishId);
+                });
+            });
+        }
+
+        // 提交订单
+        async function submitOrder() {
+            if (cart.length === 0) {
+                showToast('购物车为空，无法提交订单', 'error');
+                return;
+            }
+            
+            const tableNumber = document.getElementById('tableNumber').value;
+            const specialRequests = document.getElementById('specialRequests').value;
+            const paymentMethod = document.querySelector('input[name="paymentMethod"]:checked')?.value || 'wechat';
+            
+            if (!tableNumber) {
+                showToast('请输入桌号', 'error');
+                return;
+            }
+            
+            const paymentMethodNames = {
+                'wechat': '微信支付',
+                'alipay': '支付宝',
+                'unionpay': '银联支付',
+                'cash': '现金支付'
+            };
+            
+            try {
+                const totalAmount = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
+                
+                const newOrder = {
+                    id: "order" + Date.now(),
+                    tableNumber: parseInt(tableNumber),
+                    items: cart.map(item => ({
+                        dishId: item.dishId,
+                        name: item.name,
+                        price: item.price,
+                        quantity: item.quantity
+                    })),
+                    totalAmount: totalAmount,
+                    status: "pending",
+                    paymentMethod: paymentMethod,
+                    paymentStatus: "unpaid",
+                    specialRequests: specialRequests
+                };
+                
+                await api.addOrder(newOrder);
+                
+                try {
+                    let paymentSuccess = false;
+                    
+                    switch (paymentMethod) {
+                        case 'wechat':
+                            console.log('调用微信支付SDK');
+                            paymentSuccess = await simulateWechatPay(newOrder);
+                            break;
+                            
+                        case 'alipay':
+                            console.log('调用支付宝支付SDK');
+                            paymentSuccess = await simulateAlipay(newOrder);
+                            break;
+                            
+                        case 'unionpay':
+                            console.log('调用银联支付SDK');
+                            paymentSuccess = await simulateUnionPay(newOrder);
+                            break;
+                            
+                        case 'cash':
+                            paymentSuccess = false;
+                            break;
+                            
+                        default:
+                            paymentSuccess = false;
+                    }
+                    
+                    if (paymentSuccess) {
+                        newOrder.paymentStatus = 'paid';
+                        newOrder.status = 'confirmed';
+                        await api.updateOrder(newOrder.id, newOrder);
+                        
+                        cart = [];
+                        localStorage.removeItem('cart');
+                        
+                        renderCart();
+                        
+                        document.getElementById('tableNumber').value = 1;
+                        document.getElementById('specialRequests').value = '';
+                        
+                        showToast(`订单已成功提交并支付完成！订单号：${newOrder.id}`, 'success');
+                    } else if (paymentMethod === 'cash') {
+                        showToast(`订单已成功提交！请等待服务员确认。订单号：${newOrder.id}`, 'success');
+                    } else {
+                        showToast('支付失败，请重试', 'error');
+                    }
+                } catch (error) {
+                    console.error('支付过程中出现错误:', error);
+                    showToast('支付过程中出现错误，请重试', 'error');
+                }
+            } catch (error) {
+                console.error('提交订单失败:', error);
+                showToast('提交订单失败，请重试', 'error');
+            }
+        }
+
+        // 模拟微信支付
+        async function simulateWechatPay(order) {
+            return new Promise((resolve) => {
+                const confirmPayment = confirm(`确认使用微信支付¥${order.totalAmount.toFixed(2)}吗？\n订单号：${order.id}`);
+                
+                if (confirmPayment) {
+                    setTimeout(() => {
+                        const success = Math.random() > 0.1;
+                        resolve(success);
+                    }, 1500);
+                } else {
+                    resolve(false);
+                }
+            });
+        }
+
+        // 模拟支付宝支付
+        async function simulateAlipay(order) {
+            return new Promise((resolve) => {
+                const confirmPayment = confirm(`确认使用支付宝支付¥${order.totalAmount.toFixed(2)}吗？\n订单号：${order.id}`);
+                
+                if (confirmPayment) {
+                    setTimeout(() => {
+                        const success = Math.random() > 0.1;
+                        resolve(success);
+                    }, 1500);
+                } else {
+                    resolve(false);
+                }
+            });
+        }
+
+        // 模拟银联支付
+        async function simulateUnionPay(order) {
+            return new Promise((resolve) => {
+                const confirmPayment = confirm(`确认使用银联支付¥${order.totalAmount.toFixed(2)}吗？\n订单号：${order.id}`);
+                
+                if (confirmPayment) {
+                    setTimeout(() => {
+                        const success = Math.random() > 0.1;
+                        resolve(success);
+                    }, 1500);
+                } else {
+                    resolve(false);
+                }
+            });
+        }
+
+        // 渲染订单列表
+        async function renderOrders() {
+            const ordersTableBody = document.getElementById('ordersTableBody');
+            
+            ordersTableBody.innerHTML = `
+                <tr>
+                    <td colspan="7" class="px-6 py-4 text-center text-gray-500">
+                        <i class="fa fa-spinner fa-spin mr-2"></i> 正在加载订单...
+                    </td>
+                </tr>
+            `;
+            
+            try {
+                const orders = await getOrders();
+                
+                orders.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+                
+                ordersTableBody.innerHTML = '';
+                
+                if (orders.length === 0) {
+                    ordersTableBody.innerHTML = `
+                        <tr>
+                            <td colspan="7" class="px-6 py-4 text-center text-gray-500">暂无订单</td>
+                        </tr>
+                    `;
+                    return;
+                }
+                
+                orders.forEach(order => {
+                    const statusClass = getStatusClass(order.status);
+                    const statusText = getStatusText(order.status);
+                    
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap">${order.id}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">${order.tableNumber}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">${order.items.reduce((total, item) => total + item.quantity, 0)}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">¥${order.totalAmount.toFixed(2)}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="px-2 py-1 text-xs rounded-full ${statusClass}">${statusText}</span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">${formatDateTime(order.createdAt)}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <button class="view-order-btn px-2 py-1 text-primary hover:text-green-700" data-id="${order.id}">
+                                <i class="fa fa-eye"></i> 查看
+                            </button>
+                            <button class="update-status-btn px-2 py-1 text-primary hover:text-green-700 ml-1" data-id="${order.id}">
+                                <i class="fa fa-refresh"></i> 更新状态
+                            </button>
+                        </td>
+                    `;
+                    ordersTableBody.appendChild(row);
+                });
+                
+                document.querySelectorAll('.view-order-btn').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const orderId = this.getAttribute('data-id');
+                        showOrderDetail(orderId);
+                    });
+                });
+                
+                document.querySelectorAll('.update-status-btn').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const orderId = this.getAttribute('data-id');
+                        updateOrderStatus(orderId);
+                    });
+                });
+            } catch (error) {
+                console.error('渲染订单列表失败:', error);
+                ordersTableBody.innerHTML = `
+                    <tr>
+                        <td colspan="7" class="px-6 py-4 text-center text-gray-500">
+                            <i class="fa fa-exclamation-circle mr-2"></i> 加载订单失败，请刷新页面重试
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+
+        // 显示订单详情
+        async function showOrderDetail(orderId) {
+            try {
+                const orders = await getOrders();
+                const order = orders.find(o => o.id === orderId);
+                
+                if (!order) {
+                    showToast('未找到订单信息', 'error');
+                    return;
+                }
+            
+                const modal = document.getElementById('orderDetailModal');
+                const content = document.getElementById('orderDetailContent');
+                
+                const statusClass = getStatusClass(order.status);
+                const statusText = getStatusText(order.status);
+                
+                content.innerHTML = `
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-bold">订单详情</h2>
+                        <button class="close-modal text-gray-500 hover:text-gray-700">
+                            <i class="fa fa-times text-xl"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="mb-6">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <p class="text-gray-600"><span class="font-medium">订单号：</span>${order.id}</p>
+                                <p class="text-gray-600"><span class="font-medium">桌号：</span>${order.tableNumber}</p>
+                                <p class="text-gray-600"><span class="font-medium">创建时间：</span>${formatDateTime(order.createdAt)}</p>
+                            </div>
+                            <div>
+                                <p class="text-gray-600"><span class="font-medium">总金额：</span>¥${order.totalAmount.toFixed(2)}</p>
+                                <p class="text-gray-600"><span class="font-medium">状态：</span><span class="px-2 py-1 text-xs rounded-full ${statusClass}">${statusText}</span></p>
+                                <p class="text-gray-600"><span class="font-medium">特殊要求：</span>${order.specialRequests || '无'}</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-6">
+                        <h3 class="text-lg font-semibold mb-3">菜品清单</h3>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead>
+                                    <tr>
+                                        <th class="px-4 py-2 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">菜品</th>
+                                        <th class="px-4 py-2 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">单价</th>
+                                        <th class="px-4 py-2 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">数量</th>
+                                        <th class="px-4 py-2 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">小计</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    ${order.items.map(item => `
+                                        <tr>
+                                            <td class="px-4 py-2">${item.name}</td>
+                                            <td class="px-4 py-2">¥${item.price.toFixed(2)}</td>
+                                            <td class="px-4 py-2">${item.quantity}</td>
+                                            <td class="px-4 py-2">¥${(item.price * item.quantity).toFixed(2)}</td>
+                                        </tr>
+                                    `).join('')}
+                                    <tr>
+                                        <td colspan="3" class="px-4 py-2 text-right font-medium">总计</td>
+                                        <td class="px-4 py-2 font-bold">¥${order.totalAmount.toFixed(2)}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    
+                    <div class="flex justify-end">
+                        <button class="update-status-btn px-4 py-2 bg-primary text-white rounded-md hover:bg-green-600 transition" data-id="${order.id}">
+                            更新订单状态
+                        </button>
+                    </div>
+                `;
+                
+                content.querySelector('.close-modal').addEventListener('click', function() {
+                    modal.classList.add('hidden');
+                });
+                
+                content.querySelector('.update-status-btn').addEventListener('click', function() {
+                    const orderId = this.getAttribute('data-id');
+                    updateOrderStatus(orderId);
+                    modal.classList.add('hidden');
+                });
+                
+                modal.classList.remove('hidden');
+            } catch (error) {
+                console.error('显示订单详情失败:', error);
+                showToast('显示订单详情失败', 'error');
+            }
+        }
+
+        // 更新订单状态
+        async function updateOrderStatus(orderId) {
+            try {
+                const orders = await getOrders();
+                const orderIndex = orders.findIndex(o => o.id === orderId);
+                
+                if (orderIndex === -1) {
+                    showToast('未找到订单', 'error');
+                    return;
+                }
+                
+                const order = orders[orderIndex];
+                const statuses = ['pending', 'confirmed', 'preparing', 'served', 'completed'];
+                const currentStatusIndex = statuses.indexOf(order.status);
+                
+                if (currentStatusIndex < statuses.length - 1) {
+                    order.status = statuses[currentStatusIndex + 1];
+                    order.updatedAt = new Date();
+                    
+                    await api.updateOrder(order.id, order);
+                    
+                    await renderOrders();
+                    
+                    showToast(`订单状态已更新为：${getStatusText(order.status)}`, 'success');
+                } else {
+                    showToast('订单已完成，无法继续更新状态', 'info');
+                }
+            } catch (error) {
+                console.error('更新订单状态失败:', error);
+                showToast('更新订单状态失败，请重试', 'error');
+            }
+        }
+
+        // 渲染菜品管理列表
+        async function renderManageDishes() {
+            const container = document.getElementById('manageDishesContainer');
+            
+            container.innerHTML = `
+                <div class="col-span-3 text-center py-12">
+                    <i class="fa fa-spinner fa-spin text-4xl text-primary mb-2"></i>
+                    <p class="text-gray-500">正在加载菜品...</p>
+                </div>
+            `;
+            
+            try {
+                const dishes = await getDishes();
+                
+                container.innerHTML = '';
+                
+                dishes.forEach(dish => {
+                    const card = document.createElement('div');
+                    card.className = 'bg-white rounded-lg shadow-md overflow-hidden hover-scale';
+                    card.innerHTML = `
+                        <div class="relative">
+                            <img src="${dish.image}" alt="${dish.name}" class="w-full h-40 object-cover">
+                            ${dish.isRecommended ? '<span class="absolute top-2 right-2 bg-yellow-500 text-white text-xs px-2 py-1 rounded-full">推荐</span>' : ''}
+                            ${dish.isSpicy ? '<span class="absolute top-2 left-2 bg-red-500 text-white text-xs px-2 py-1 rounded-full">辣</span>' : ''}
+                        </div>
+                        <div class="p-4">
+                            <div class="flex justify-between items-start mb-2">
+                                <h3 class="text-lg font-semibold">${dish.name}</h3>
+                                <span class="text-secondary font-bold">¥${dish.price.toFixed(2)}</span>
+                            </div>
+                            <p class="text-gray-600 text-sm mb-4 line-clamp-2">${dish.description}</p>
+                            <div class="flex justify-between items-center">
+                                <span class="text-xs text-gray-500">${getCategoryName(dish.category)}</span>
+                                <div>
+                                    <button class="edit-dish-btn px-2 py-1 text-primary hover:text-green-700 mr-1" data-id="${dish.id}">
+                                        <i class="fa fa-edit"></i> 编辑
+                                    </button>
+                                    <button class="delete-dish-btn px-2 py-1 text-red-500 hover:text-red-700" data-id="${dish.id}">
+                                        <i class="fa fa-trash"></i> 删除
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                });
+                
+                document.querySelectorAll('.edit-dish-btn').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const dishId = this.getAttribute('data-id');
+                        editDish(dishId);
+                    });
+                });
+                
+                document.querySelectorAll('.delete-dish-btn').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const dishId = this.getAttribute('data-id');
+                        deleteDish(dishId);
+                    });
+                });
+            } catch (error) {
+                console.error('渲染菜品管理列表失败:', error);
+                container.innerHTML = `
+                    <div class="col-span-3 text-center py-12">
+                        <i class="fa fa-exclamation-circle text-4xl text-red-500 mb-2"></i>
+                        <p class="text-gray-500">加载菜品失败，请刷新页面重试</p>
+                    </div>
+                `;
+            }
+        }
+
+        // 编辑菜品
+        async function editDish(dishId) {
+            try {
+                const dish = await api.getDish(dishId);
+                
+                if (!dish) {
+                    showToast('未找到菜品信息', 'error');
+                    return;
+                }
+                
+                document.getElementById('dishFormTitle').textContent = '编辑菜品';
+                document.getElementById('dishId').value = dish.id;
+                document.getElementById('dishName').value = dish.name;
+                document.getElementById('dishPrice').value = dish.price;
+                document.getElementById('dishCategory').value = dish.category;
+                document.getElementById('dishImage').value = dish.image;
+                document.getElementById('dishDescription').value = dish.description;
+                document.getElementById('dishIngredients').value = dish.ingredients.join(', ');
+                document.getElementById('dishIsSpicy').checked = dish.isSpicy;
+                document.getElementById('dishIsRecommended').checked = dish.isRecommended;
+                
+                document.getElementById('dishFormModal').classList.remove('hidden');
+            } catch (error) {
+                console.error('编辑菜品失败:', error);
+                showToast('编辑菜品失败，请重试', 'error');
+            }
+        }
+
+        // 删除菜品
+        async function deleteDish(dishId) {
+            if (!confirm('确定要删除这个菜品吗？')) {
+                return;
+            }
+            
+            try {
+                const success = await api.deleteDish(dishId);
+                
+                if (success) {
+                    showToast('菜品删除成功', 'success');
+                    renderManageDishes();
+                } else {
+                    showToast('菜品删除失败', 'error');
+                }
+            } catch (error) {
+                console.error('删除菜品失败:', error);
+                showToast('删除菜品失败，请重试', 'error');
+            }
+        }
+
+        // 初始化图表
+        function initCharts() {
+            // 销售统计图表
+            const salesCtx = document.getElementById('salesChart').getContext('2d');
+            new Chart(salesCtx, {
+                type: 'line',
+                data: {
+                    labels: ['10:00', '11:00', '12:00', '13:00', '14:00', '17:00', '18:00', '19:00', '20:00'],
+                    datasets: [{
+                        label: '销售额',
+                        data: [120, 350, 580, 420, 180, 320, 680, 720, 450],
+                        borderColor: '#22c55e',
+                        backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+            
+            // 菜品销量排行图表
+            const popularityCtx = document.getElementById('popularityChart').getContext('2d');
+            new Chart(popularityCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['红烧肉', '宫保鸡丁', '鱼香肉丝', '麻婆豆腐', '糖醋排骨'],
+                    datasets: [{
+                        label: '销量',
+                        data: [18, 25, 15, 22, 12],
+                        backgroundColor: '#f97316'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        // 获取分类名称
+        function getCategoryName(category) {
+            const categories = {
+                'meat': '肉类',
+                'vegetable': '蔬菜',
+                'soup': '汤类',
+                'rice': '主食',
+                'drink': '饮品'
+            };
+            return categories[category] || '其他';
+        }
+
+        // 获取状态样式类
+        function getStatusClass(status) {
+            switch (status) {
+                case 'pending':
+                    return 'bg-yellow-100 text-yellow-800';
+                case 'confirmed':
+                    return 'bg-blue-100 text-blue-800';
+                case 'preparing':
+                    return 'bg-cyan-100 text-cyan-800';
+                case 'served':
+                    return 'bg-purple-100 text-purple-800';
+                case 'completed':
+                    return 'bg-green-100 text-green-800';
+                case 'cancelled':
+                    return 'bg-red-100 text-red-800';
+                default:
+                    return 'bg-gray-100 text-gray-800';
+            }
+        }
+
+        // 获取状态文本
+        function getStatusText(status) {
+            switch (status) {
+                case 'pending':
+                    return '待确认';
+                case 'confirmed':
+                    return '已确认';
+                case 'preparing':
+                    return '准备中';
+                case 'served':
+                    return '已上菜';
+                case 'completed':
+                    return '已完成';
+                case 'cancelled':
+                    return '已取消';
+                default:
+                    return '未知';
+            }
+        }
+
+        // 格式化日期时间
+        function formatDateTime(dateTime) {
+            const date = new Date(dateTime);
+            return `${date.getFullYear()}-${padZero(date.getMonth() + 1)}-${padZero(date.getDate())} ${padZero(date.getHours())}:${padZero(date.getMinutes())}`;
+        }
+
+        // 数字补零
+        function padZero(num) {
+            return num < 10 ? '0' + num : num;
+        }
+
+        // 绑定调试工具事件
+        function bindDebugEvents() {
+            const debugBtn = document.getElementById('debugBtn');
+            const debugMenu = document.getElementById('debugMenu');
+            const clearStorageBtn = document.getElementById('clearStorageBtn');
+            const showStorageBtn = document.getElementById('showStorageBtn');
+            const testApiBtn = document.getElementById('testApiBtn');
+            
+            debugBtn.addEventListener('click', function() {
+                debugMenu.classList.toggle('hidden');
+            });
+            
+            document.addEventListener('click', function(e) {
+                if (!debugBtn.contains(e.target) && !debugMenu.contains(e.target)) {
+                    debugMenu.classList.add('hidden');
+                }
+            });
+            
+            clearStorageBtn.addEventListener('click', function() {
+                if (confirm('确定要清空所有本地存储数据吗？这将重置整个应用！')) {
+                    localStorage.clear();
+                    showToast('本地存储已清空，请刷新页面', 'success');
+                    setTimeout(() => {
+                        location.reload();
+                    }, 2000);
+                }
+            });
+            
+            showStorageBtn.addEventListener('click', function() {
+                const debugInfo = {
+                    dishes: localStorage.getItem('dishes') ? JSON.parse(localStorage.getItem('dishes')).length + ' 条' : '无',
+                    orders: localStorage.getItem('orders') ? JSON.parse(localStorage.getItem('orders')).length + ' 条' : '无',
+                    reviews: localStorage.getItem('reviews') ? JSON.parse(localStorage.getItem('reviews')).length + ' 条' : '无',
+                    cart: localStorage.getItem('cart') ? JSON.parse(localStorage.getItem('cart')).length + ' 条' : '无',
+                    timestamp: new Date().toLocaleString()
+                };
+                
+                let infoText = '存储数据概览：\n';
+                for (let key in debugInfo) {
+                    infoText += `${key}: ${debugInfo[key]}\n`;
+                }
+                
+                alert(infoText);
+            });
+            
+            testApiBtn.addEventListener('click', async function() {
+                try {
+                    showToast('正在测试API连接...', 'info');
+                    
+                    const dishes = await api.getDishes();
+                    showToast(`API测试成功！获取到 ${dishes.length} 个菜品`, 'success');
+                } catch (error) {
+                    console.error('API测试失败:', error);
+                    showToast('API测试失败：' + error.message, 'error');
+                }
+            });
+        }
+
+        // 绑定事件
+        function bindEvents() {
+            // 调试工具事件
+            bindDebugEvents();
+            
+            // 模式切换
+            document.getElementById('customerModeBtn').addEventListener('click', function() {
+                document.getElementById('customerMode').classList.remove('hidden');
+                document.getElementById('customerMode').classList.add('block');
+                document.getElementById('waiterMode').classList.add('hidden');
+            });
+            
+            document.getElementById('waiterModeBtn').addEventListener('click', function() {
+                document.getElementById('customerMode').classList.add('hidden');
+                document.getElementById('waiterMode').classList.remove('hidden');
+                document.getElementById('waiterLogin').classList.remove('hidden');
+                document.getElementById('waiterDashboard').classList.add('hidden');
+            });
+            
+            // 服务员登录
+            const loginBtn = document.getElementById('loginBtn');
+            if (loginBtn) {
+                loginBtn.addEventListener('click', async function() {
+                    const username = document.getElementById('username').value;
+                    const password = document.getElementById('password').value;
+                    
+                    console.log('服务员登录尝试:', username);
+                    
+                    if (username === 'waiter' && password === 'restaurant123') {
+                        console.log('登录成功，切换到后台');
+                        document.getElementById('waiterLogin').classList.add('hidden');
+                        document.getElementById('waiterDashboard').classList.remove('hidden');
+                        
+                        try {
+                            await renderOrders();
+                            await renderManageDishes();
+                            initCharts();
+                            
+                            showToast('登录成功！', 'success');
+                        } catch (error) {
+                            console.error('初始化后台失败:', error);
+                            showToast('初始化后台失败，请重试', 'error');
+                        }
+                    } else {
+                        console.log('登录失败，用户名或密码错误');
+                        showToast('用户名或密码错误', 'error');
+                    }
+                });
+            }
+            
+            // 退出登录
+            document.getElementById('logoutBtn').addEventListener('click', function() {
+                document.getElementById('waiterDashboard').classList.add('hidden');
+                document.getElementById('waiterLogin').classList.remove('hidden');
+                document.getElementById('username').value = '';
+                document.getElementById('password').value = '';
+            });
+            
+            // 后台导航
+            document.querySelectorAll('.dashboard-nav-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const target = this.getAttribute('data-target');
+                    
+                    document.querySelectorAll('.dashboard-nav-btn').forEach(b => {
+                        b.classList.remove('bg-primary', 'text-white');
+                        b.classList.add('bg-gray-200');
+                    });
+                    
+                    document.querySelectorAll('.dashboard-section').forEach(section => {
+                        section.classList.remove('active');
+                    });
+                    
+                    this.classList.remove('bg-gray-200');
+                    this.classList.add('bg-primary', 'text-white');
+                    
+                    document.getElementById(target + 'Section').classList.add('active');
+                });
+            });
+            
+            // 添加菜品
+            document.getElementById('addDishBtn').addEventListener('click', function() {
+                document.getElementById('dishFormTitle').textContent = '添加菜品';
+                document.getElementById('dishForm').reset();
+                document.getElementById('dishId').value = '';
+                document.getElementById('dishFormModal').classList.remove('hidden');
+            });
+            
+            // 菜品表单提交
+            document.getElementById('dishForm').addEventListener('submit', async function(e) {
+                e.preventDefault();
+                
+                try {
+                    const dishId = document.getElementById('dishId').value;
+                    const dishData = {
+                        name: document.getElementById('dishName').value,
+                        price: parseFloat(document.getElementById('dishPrice').value),
+                        category: document.getElementById('dishCategory').value,
+                        description: document.getElementById('dishDescription').value,
+                        image: document.getElementById('dishImage').value,
+                        ingredients: document.getElementById('dishIngredients').value.split(',').map(i => i.trim()).filter(i => i),
+                        isSpicy: document.getElementById('dishIsSpicy').checked,
+                        isRecommended: document.getElementById('dishIsRecommended').checked
+                    };
+                    
+                    if (dishId) {
+                        await api.updateDish(dishId, { ...dishData, id: dishId });
+                        showToast('菜品更新成功', 'success');
+                    } else {
+                        dishData.id = 'dish' + Date.now();
+                        await api.addDish(dishData);
+                        showToast('菜品添加成功', 'success');
+                    }
+                    
+                    document.getElementById('dishFormModal').classList.add('hidden');
+                    renderManageDishes();
+                    renderDishes();
+                } catch (error) {
+                    console.error('保存菜品失败:', error);
+                    showToast('保存菜品失败，请重试', 'error');
+                }
+            });
+            
+            // 关闭模态框
+            document.querySelectorAll('.close-modal').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    this.closest('.fixed').classList.add('hidden');
+                });
+            });
+            
+            // 购物车相关
+            document.getElementById('cartBtn').addEventListener('click', function() {
+                document.getElementById('cartSidebar').classList.remove('translate-x-full');
+                document.getElementById('cartOverlay').classList.remove('hidden');
+            });
+            
+            document.getElementById('closeCartBtn').addEventListener('click', function() {
+                document.getElementById('cartSidebar').classList.add('translate-x-full');
+                document.getElementById('cartOverlay').classList.add('hidden');
+            });
+            
+            document.getElementById('cartOverlay').addEventListener('click', function() {
+                document.getElementById('cartSidebar').classList.add('translate-x-full');
+                document.getElementById('cartOverlay').classList.add('hidden');
+            });
+            
+            // 提交订单
+            document.getElementById('submitOrderBtn').addEventListener('click', submitOrder);
+            
+            // 筛选相关
+            document.getElementById('categoryFilter').addEventListener('change', function() {
+                currentFilters.category = this.value;
+                renderDishes();
+            });
+            
+            document.getElementById('searchInput').addEventListener('input', function() {
+                currentFilters.search = this.value;
+                renderDishes();
+            });
+            
+            document.getElementById('spicyFilter').addEventListener('change', function() {
+                currentFilters.isSpicy = this.checked;
+                renderDishes();
+            });
+            
+            document.getElementById('recommendedFilter').addEventListener('change', function() {
+                currentFilters.isRecommended = this.checked;
+                renderDishes();
+            });
+        }
+
+        // DOM 加载完成后执行
+        document.addEventListener('DOMContentLoaded', async function() {
+            try {
+                await initializeLocalStorage();
+                await renderDishes();
+                renderCart();
+                bindEvents();
+                
+                console.log('点餐系统初始化完成');
+            } catch (error) {
+                console.error('初始化应用失败:', error);
+                showToast('初始化应用失败，请刷新页面重试', 'error');
+            }
+        });
+    </script>
+</body>
+</html>
